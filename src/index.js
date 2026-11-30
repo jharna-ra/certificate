@@ -483,6 +483,11 @@ export default {
 
     const url = new URL(request.url);
 
+    // Public configuration for the browser (the Supabase address and PUBLISHABLE key are public by design).
+    if (url.pathname === '/config') {
+      return new Response(JSON.stringify({ url: env.SUPABASE_URL || '', key: env.SUPABASE_PUBLISHABLE_KEY || '' }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+
     // Public QR verification route.
     if (
       url.pathname === '/c' ||
