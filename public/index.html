@@ -60,7 +60,7 @@ button.b{background:var(--pri);color:var(--bg);border:0;padding:9px 16px;border-
 <div class="row" style="margin-top:10px"><div><label>Supabase anon (public) key</label><input id="sbk" autocomplete="off"></div><div><label>Admin e-mail</label><input id="sbe" type="email" autocomplete="username"></div></div>
 <div style="margin-top:10px"><label>Signing key for signed QR (paste once; it stays only in this browser)</label><textarea id="skey" rows="3" style="width:100%" placeholder="Paste the text of ICES_PRIVATE_KEY_KEEP_SECRET.pem" autocomplete="off"></textarea><div class="h" id="skst"></div></div>
 <div class="acts" style="margin-top:10px"><button class="b" id="cfgpub">Publish these settings to all users</button></div><div class="h" id="cfgst">Staff get the published settings automatically when they sign in. Press this after you change anything here.</div>
-<div class="row" style="margin-top:10px"><div><label>Value text in Word and PDF</label><select id="vfit"><option value="2">Keep the Word template's alignment; shrink only if a value is too long (recommended)</option><option value="0">Exactly as the template, no changes at all</option><option value="1">Centre every value and fit it</option></select></div></div>
+<div class="row" style="margin-top:10px"><div><label>Value text in Word</label><select id="vfit" disabled><option value="0">Preserve original Word formatting and alignment</option></select></div></div>
 <div class="row" style="margin-top:10px"><div><label>PDF fine-tune: move values right (pt)</label><input id="pdfdx" type="number" step="0.5" value="0"></div><div><label>PDF fine-tune: move values down (pt)</label><input id="pdfdy" type="number" step="0.5" value="0"></div></div>
 <div class="row" style="margin-top:10px"><div><label>Admin password (not saved)</label><input id="sbp" type="password" autocomplete="current-password"></div><div><label>Online verification</label><select id="vron"><option value="1">On (short QR link)</option><option value="0">Off (old long QR text)</option></select></div></div>
 <div class="acts"><button class="b" id="vsave">Save &amp; sign in</button><button class="b s" id="vout">Sign out</button><button class="b s" id="vtest">Test connection</button></div><div id="vstat" class="mut" style="margin-top:8px"></div></div>
@@ -2636,15 +2636,20 @@ function fitValueBoxes(doc, boxes, mode) {
 async function mergeDocx(buf, values, qrPng, env, opts = {}) {
   QR_EMU = Math.round((opts.qrIn || 1.05) * 914400); QR_DOWN = Math.round((opts.downIn ?? 0.1) * 914400);
   const zip = await JSZip.loadAsync(buf);
-  const map = new Map(Object.entries(values).map(([k, v]) => [k.toLowerCase(), v]));
+  // Match Excel headings and Word placeholders by normalized name, not literal spelling.
+  // This handles spaces, underscores, punctuation and common aliases (e.g. Training Centre/TrainingCenter).
+  const map = new Map(Object.entries(values).map(([k, v]) => [canon(k), v]));
   let usesQr = false;
   const found = new Set();
   for (const name of parts(zip)) {
     const doc = parse(await zip.file(name).async('string'), env);
     const fitMode = String(opts.fit ?? '2'), vbox = (fitMode !== '0' && name === 'word/document.xml') ? markValueBoxes(doc) : [];
     const resolve = (n) => {
-      if (n.toLowerCase() === 'qrcode') { usesQr = usesQr || name === 'word/document.xml'; return name === 'word/document.xml' ? '[qr]' : ''; }
-      return map.get(n.toLowerCase());
+      if (canon(n) === 'qrcode') { usesQr = usesQr || name === 'word/document.xml'; return name === 'word/document.xml' ? '[qr]' : ''; }
+      // A field is OPTIONAL: if the Excel sheet has no matching column/value,
+      // remove its placeholder instead of leaving «Placeholder» / {Placeholder} printed.
+      const key = canon(n);
+      return map.has(key) ? (map.get(key) ?? '') : '';
     };
     processFields(doc, resolve, found);
     processPlain(doc, resolve, found);
@@ -2824,7 +2829,7 @@ async function showPrev(){const r=S.rows[+$('cand').value||0];if(!r)return;const
 $('cand').onchange=showPrev;
 async function renderDoc(buf){const box=$('pdoc');box.style.display='block';box.textContent='';try{if(!window.docx)throw Error('preview library unavailable');await docx.renderAsync(new Blob([buf]),box,null,{inWrapper:false})}catch(e){box.textContent='Preview could not be drawn here ('+e.message+'). Generate and open the .docx in Word.'}}
 $('pbtn').onclick=async()=>{if(!S.buf)return toast('Word preview needs a Word template. PDFs do not need one.',6000);const r=S.rows[+$('cand').value||0],v=vals(r);try{await renderDoc(await mergeDocx(S.buf,v,await qrPng(qrText(cfgQ(),v)),env,mopts()))}catch(e){toast('Preview failed: '+e.message)}};
-const mopts=()=>({qrIn:parseFloat(ls('qsz'))||1.05,downIn:ls('qdn')===null?0.1:parseFloat(ls('qdn')),fit:ls('vfit')||'2'});
+const mopts=()=>({qrIn:parseFloat(ls('qsz'))||1.05,downIn:ls('qdn')===null?0.1:parseFloat(ls('qdn')),fit:'0'});
 const BAT=`@echo off
 cd /d "%~dp0"
 mkdir PDF 2>nul
@@ -3160,7 +3165,7 @@ const VER=(()=>{
 (function(){
  const st=m=>{$('vstat').innerHTML=m};
  const c=VER.cfg();$('vsite').value=c.site;$('sbu').value=c.url;$('sbk').value=c.key;$('sbe').value=c.email;$('vron').value=ls('vron')==='0'?'0':'1';
- $('vfit').value=ls('vfit')||'2';$('vfit').onchange=e=>ls('vfit',e.target.value);$('pdfdx').value=ls('pdfdx')||0;$('pdfdy').value=ls('pdfdy')||0;$('pdfdx').onchange=e=>ls('pdfdx',e.target.value);$('pdfdy').onchange=e=>ls('pdfdy',e.target.value);
+ $('vfit').value='0';$('vfit').disabled=true;$('vfit').title='Original Word paragraph alignment and font sizes are preserved.';$('pdfdx').value=ls('pdfdx')||0;$('pdfdy').value=ls('pdfdy')||0;$('pdfdx').onchange=e=>ls('pdfdx',e.target.value);$('pdfdy').onchange=e=>ls('pdfdy',e.target.value);
  const skmsg=()=>{$('skst').innerHTML=VER.signing()?'<b class="ok">Signing key saved in this browser.</b> Paste a new key to replace it.':'<b class="warn">No signing key saved.</b> QR codes use the old short link (needs Supabase).'};
  const status=()=>{skmsg();st(VER.enabled()&&VER.signing()?'<b class="ok">Signed QR is ON.</b> New QR codes open '+esc(VER.cfg().site)+'/v#… and need no database record.':VER.enabled()?(VER.signed()?'<b class="ok">Online verification is ON and you are signed in.</b> New QR codes will open '+esc(VER.cfg().site)+'/c/…':'<b class="warn">Online verification is ON but you are not signed in.</b> Enter the admin password and press Save &amp; sign in.'):'Online verification is OFF: QR codes will use the long text pattern below.')};
  status();
