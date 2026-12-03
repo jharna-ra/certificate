@@ -477,11 +477,58 @@ async function verify(token, env) {
    CLOUDFLARE WORKER ENTRY POINT
 ===================================================== */
 
+
+/* =====================================================
+   LIFETIME QR SIGNING (no database). The signing key is a Worker secret (ICES_SIGNING_KEY), never in the browser.
+   Optional: set STAFF_PIN to require a PIN. CODEBOOK is APPEND-ONLY: never edit or reorder existing entries.
+===================================================== */
+const CODEBOOK = {"order":["Cert","Name","Aadhar","DOB","Enroll","Job","Duration","Center","Dist","State","Partner","Place","Grade","Date"],"book":{"Job":["Beauty Therapist"],"Duration":["510 Hours"],"Center":["Acme Education Solution Pvt. Ltd."],"Dist":["Ranchi"],"State":["Jharkhand"],"Partner":["Skills Mantra Edutech Consulting India Pvt. Ltd."],"Place":["Ludhiana, Punjab"]}};
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function packCert(text) {
+  const f = {};
+  for (const p of text.split('|')) { const i = p.indexOf(':'); if (i < 1) return 'RAW:' + text; f[p.slice(0, i)] = p.slice(i + 1); }
+  if (Object.keys(f).some((k) => !CODEBOOK.order.includes(k))) return 'RAW:' + text;
+  return CODEBOOK.order.map((k) => { const v = f[k] ?? '', i = (CODEBOOK.book[k] || []).indexOf(v); return i >= 0 ? '#' + i : v; }).join('|');
+}
+async function deflateRaw(bytes) {
+  const cs = new CompressionStream('deflate-raw'), w = cs.writable.getWriter();
+  w.write(bytes); w.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+async function signText(text, key) {
+  const data = await deflateRaw(new TextEncoder().encode(packCert(text)));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, data);
+  return b64u(data) + '.' + b64u(sig);
+}
+async function handleSign(request, env, url) {
+  const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  if (request.method !== 'POST') return J({ error: 'POST only' }, 405);
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin) return J({ error: 'Not allowed from this website.' }, 403);
+  if (env.STAFF_PIN && request.headers.get('X-Staff-Pin') !== String(env.STAFF_PIN)) return J({ error: 'Wrong or missing staff PIN.' }, 401);
+  if (!env.ICES_SIGNING_KEY) return J({ error: 'The signing key is not set on the Worker yet (secret ICES_SIGNING_KEY).' }, 503);
+  let body; try { body = await request.json(); } catch (e) { return J({ error: 'Bad request' }, 400); }
+  const texts = body && body.texts;
+  if (!Array.isArray(texts) || !texts.length || texts.length > 100 || texts.some((t) => typeof t !== 'string' || !t || t.length > 1500)) return J({ error: 'Bad request' }, 400);
+  try {
+    const der = Uint8Array.from(atob(String(env.ICES_SIGNING_KEY).replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    return J({ signed: await Promise.all(texts.map((t) => signText(t, key))) });
+  } catch (e) { return J({ error: 'The signing key on the Worker is not valid.' }, 500); }
+}
+
 export default {
 
   async fetch(request, env) {
 
     const url = new URL(request.url);
+
+    // Public configuration for the browser (the Supabase address and PUBLISHABLE key are public by design).
+    if (url.pathname === '/config') {
+      return new Response(JSON.stringify({ url: env.SUPABASE_URL || '', key: env.SUPABASE_PUBLISHABLE_KEY || '', mode: env.ACCESS_MODE === 'signin' ? 'signin' : 'open', pin: !!env.STAFF_PIN }),
+        { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/sign') return handleSign(request, env, url);
 
     // Public QR verification route.
     if (
