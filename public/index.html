@@ -2445,14 +2445,13 @@ function fitTouched(doc) {
     let box = null;
     for (let n = p; n; n = n.parentNode) if (n.nodeName === 'w:txbxContent') { box = n; break; }
     if (!box && rest) continue;            // the value is part of a sentence: leave it alone
-    // Keep the placeholder's own alignment, indent, tabs and spaces so the value lands exactly where the placeholder was.
+    // plain in-place swap: the value stays exactly where the placeholder was (same paragraph, alignment, indent and tabs)
     let cx = 0, bp = null;
     if (box) {
       const tb = box.parentNode;
       if (tb.nodeName === 'wps:txbx') {
         const wsp = tb.parentNode; bp = wsp.getElementsByTagName('wps:bodyPr')[0];
         for (let n = wsp; n; n = n.parentNode) if (n.nodeName === 'wp:anchor' || n.nodeName === 'wp:inline') { const x = n.getElementsByTagName('wp:extent')[0]; if (x) cx = Number(x.getAttribute('cx')); break; }
-        if (bp) { bp.setAttribute('wrap', 'none'); }
       } else if (tb.nodeName === 'v:textbox') {
         const m = /width:\s*([\d.]+)pt/.exec((tb.parentNode.getAttribute && tb.parentNode.getAttribute('style')) || ''); if (m) cx = Number(m[1]) * 12700;
       }
@@ -3027,7 +3026,7 @@ const ICESPDF = (() => {
   }
   /** A field on its own (in a text box, table cell or frame) is centred, exactly like the real certificate. */
   function centreAlone(doc, p) {
-    return; // keep the placeholder's own alignment, indent and tabs so the PDF value sits exactly where it does in Word
+    return; // plain in-place swap: keep the placeholder's own alignment and spacing
     const full = Array.from(p.getElementsByTagName('w:t')).map((t) => t.textContent).join('');
     const rest = full.replace(/§\d+[lcr]b?§/g, '').replace(/[\s\u00A0]/g, '');
     let inBox = false; for (let n = p; n; n = n.parentNode) if (n.nodeName === 'w:txbxContent') { inBox = true; break; }
