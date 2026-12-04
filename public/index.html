@@ -53,7 +53,7 @@ button.b{background:var(--pri);color:var(--bg);border:0;padding:9px 16px;border-
 <div class="acts"><button class="b s" id="opdf">Download ALL online records as ONE combined PDF</button><button class="b s" id="orev">Revoke selected</button><button class="b s" id="ores">Restore selected</button><button class="b s" id="odel">Remove from list (QR keeps working)</button><button class="b d" id="odelp">Delete permanently…</button> <button class="b s" id="oselall">Select ALL records (every page)</button> <button class="b s" id="oclr">Clear selection</button> <span id="ocnt" class="mut"></span><button class="b s" id="oold">Remove oldest from list…</button><button class="b s" id="oexp">Export backup (JSON)</button><label class="b s" style="margin:0;cursor:pointer">Restore backup<input type="file" id="oimpf" accept=".json" hidden></label></div>
 <div class="tbl" style="margin-top:10px"><table id="otab"></table></div>
 <div class="acts"><button class="b s" id="oprev">‹ Previous</button><span id="opg" class="mut" style="align-self:center"></span><button class="b s" id="onext">Next ›</button></div><div id="ostat" class="mut" style="margin-top:8px"></div></div></section>
-<section id="his"><div class="card"><h2>Shared history (everyone sees this)</h2><p class="h">Every batch made on any computer. Press PDF ZIP to get one PDF for each student of a batch. Nothing is stored as a file; only small text records.</p><div class="tbl"><table id="shlist"></table></div><div class="acts"><button class="b s" id="shref">Refresh</button></div><div id="shmsg" class="mut" style="margin-top:8px"></div></div>
+<section id="his"><div class="card"><h2>Shared history (everyone sees this)</h2><p class="h">Every batch made on any computer. Press PDF ZIP for one PDF per student, or Word ZIP for one editable Word file per student. Nothing is stored as a file; only small text records.</p><div class="tbl"><table id="shlist"></table></div><div class="acts"><button class="b s" id="shref">Refresh</button></div><div id="shmsg" class="mut" style="margin-top:8px"></div></div>
 <div class="card"><h2>History on this computer only</h2><p class="h">Records only. Generated files are never stored. Kept until you delete them, except oldest-first cleanup at 85% storage.</p><div class="tbl"><table id="hlist"></table></div><div class="acts"><button class="b s" id="hexcel">Export ALL candidate details to Excel</button><button class="b s" id="hpdf">Download ALL candidate certificates as ONE PDF</button><button class="b d" id="hdel">Delete selected</button></div><div id="hexportstat" class="mut" style="margin-top:8px">Bulk exports use all online certificate records in Supabase. Sign in under QR &amp; Settings first.</div></div>
 <div class="card" style="display:none"><h2>Audit log</h2><div class="tbl"><table id="alist"></table></div></div></section>
 <section id="pub"><div class="card"><h2>Certificates</h2><p class="h">Every certificate issued by ICES. Search by name or certificate number (3 or more letters). Certificates are drawn on demand from saved details; no files are stored.</p>
@@ -2866,7 +2866,7 @@ $('dbtn').onclick=async()=>{const z=new JSZip(),used=new Set();for(const[,f]of S
  await saveFile('ICES_'+(S.fmt==='pdf'?'PDF':'Word')+'_Certificates_'+new Date().toISOString().slice(0,10)+'.zip',await z.generateAsync({type:'blob',compression:'DEFLATE'}))};
 // ---- history ----
 async function renderHist(){const h=(await all('history')).filter(r=>!r.shared).sort((a,b)=>b.created-a.created);
- $('hlist').innerHTML='<tr><th><input type="checkbox" id="hall" title="Select all" style="width:auto"></th><th>Date</th><th>Template</th><th>Excel</th><th>Total</th><th>OK</th><th>Failed</th><th>Format</th><th></th></tr>'+(h.map(r=>`<tr><td><input type="checkbox" class="hc" value="${r.id}" style="width:auto"></td><td>${new Date(r.created).toLocaleString()}</td><td>${esc(r.template)}</td><td>${esc(r.excel)}</td><td>${r.total}</td><td class="ok">${r.ok}</td><td class="${r.failed?'bad':''}">${r.failed}</td><td>${esc(r.format)}</td><td><button class="b s" onclick="hPdf('${r.id}',this)">PDF ZIP</button> <button class="b d" onclick="hDel('${r.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan=9 class="mut">No batches yet.</td></tr>');
+ $('hlist').innerHTML='<tr><th><input type="checkbox" id="hall" title="Select all" style="width:auto"></th><th>Date</th><th>Template</th><th>Excel</th><th>Total</th><th>OK</th><th>Failed</th><th>Format</th><th></th></tr>'+(h.map(r=>`<tr><td><input type="checkbox" class="hc" value="${r.id}" style="width:auto"></td><td>${new Date(r.created).toLocaleString()}</td><td>${esc(r.template)}</td><td>${esc(r.excel)}</td><td>${r.total}</td><td class="ok">${r.ok}</td><td class="${r.failed?'bad':''}">${r.failed}</td><td>${esc(r.format)}</td><td><button class="b s" onclick="hPdf('${r.id}',this)">PDF ZIP</button> <button class="b s" onclick="hWord('${r.id}',this)">Word ZIP</button> <button class="b d" onclick="hDel('${r.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan=9 class="mut">No batches yet.</td></tr>');
  const a=(await all('audit')).sort((x,y)=>y.at-x.at).slice(0,50);$('alist').innerHTML='<tr><th>When</th><th>Action</th><th>Detail</th></tr>'+(a.map(r=>`<tr><td>${new Date(r.at).toLocaleString()}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')||'<tr><td colspan=3 class="mut">Nothing yet.</td></tr>')}
 window.hDel=async id=>{if(!confirm('Delete this history record? This cannot be undone.'))return;await del('history',id);await audit('history-delete','1 record');renderHist()};
 $('hdel').onclick=async()=>{const ids=[...document.querySelectorAll('.hc:checked')].map(x=>x.value);if(!ids.length)return toast('Select records first.');if(!confirm(`Delete ${ids.length} history record(s)? This cannot be undone.`))return;for(const i of ids)await del('history',i);await audit('history-delete',ids.length+' records');renderHist()};
@@ -3376,7 +3376,7 @@ const VER=(()=>{
  const hm=h=>$('shmsg').innerHTML=h;
  window.renderSharedHist=async()=>{hm('Loading…');
   try{const rows=(await rest('rpc/list_history',{method:'POST',body:{p_limit:100}}))||[];
-   $('shlist').innerHTML='<tr><th>Date</th><th>Template</th><th>Excel</th><th>Total</th><th>OK</th><th>Failed</th><th></th></tr>'+(rows.map(r=>`<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${esc(r.template_name)}</td><td>${esc(r.excel_name)}</td><td>${r.total}</td><td class="ok">${r.ok}</td><td class="${r.failed?'bad':''}">${r.failed}</td><td><button class="b s" onclick="sharedHistPdf('${esc(r.id)}',this)">PDF ZIP</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">No shared batches yet.</td></tr>');hm('')}
+   $('shlist').innerHTML='<tr><th>Date</th><th>Template</th><th>Excel</th><th>Total</th><th>OK</th><th>Failed</th><th></th></tr>'+(rows.map(r=>`<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${esc(r.template_name)}</td><td>${esc(r.excel_name)}</td><td>${r.total}</td><td class="ok">${r.ok}</td><td class="${r.failed?'bad':''}">${r.failed}</td><td><button class="b s" onclick="sharedHistPdf('${esc(r.id)}',this)">PDF ZIP</button> <button class="b s" onclick="sharedHistWord('${esc(r.id)}',this)">Word ZIP</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">No shared batches yet.</td></tr>');hm('')}
   catch(e){$('shlist').innerHTML='';hm('<span class="bad">'+esc(e.message)+'</span>')}};
  $('shref').onclick=()=>renderSharedHist();
  async function tplLayout(id){let t=T.find(x=>x.id===id);if(t&&t.marks&&t.pdf)return t;
@@ -3390,6 +3390,14 @@ const VER=(()=>{
    const base=safe(String(j[0].excel_name||'batch').replace(/\.xlsx?$/i,''))+'_'+new Date(j[0].created_at).toISOString().slice(0,10);
    const res=await eachPdfZip(t,rows.length,async k=>{const v=recValues(rows[k].v||{},t);return{v,png:await qrPng(qrText(LIFE,v))}},(k,it)=>pdfNameOf(it.v),base,(n,m)=>hm(`Making PDF ${n}/${m}…`));
    hm(`<span class="ok">ZIP ready: ${res.ok} PDF(s)</span>${res.fails.length?`; ${res.fails.length} skipped (${esc(res.fails[0].msg)})`:''}.`)}
+  catch(e){hm('<span class="bad">'+esc(e.message)+'</span>')}if(btn)btn.disabled=false};
+ window.sharedHistWord=async(id,btn)=>{if(btn)btn.disabled=true;
+  try{hm('Preparing…');const j=await rest('shared_history?id=eq.'+encodeURIComponent(id)+'&select=rows,template_id,excel_name,created_at');if(!j||!j[0])throw Error('Batch not found.');
+   let buf=(T.find(x=>x.id===j[0].template_id)||{}).data;
+   if(!buf){const tj=await rest('shared_templates?id=eq.'+encodeURIComponent(j[0].template_id||'')+'&select=docx_b64');if(!tj||!tj[0])throw Error('The Word template of this batch is not available. Open Saved Templates and press Refresh shared templates.');buf=fromB64(tj[0].docx_b64).buffer}
+   const rows=j[0].rows||[],base=safe(String(j[0].excel_name||'batch').replace(/\.xlsx?$/i,''))+'_Word_'+new Date(j[0].created_at).toISOString().slice(0,10);
+   const res=await wordZip(buf,rows.map(x=>({...(x.v||{})})),LIFE,base,(n,m)=>hm(`Making Word files ${n}/${m}…`));
+   hm(`<span class="ok">ZIP ready: ${res.ok} Word file(s)</span>${res.fails.length?`; ${res.fails.length} skipped (${esc(res.fails[0])})`:''}.`)}
   catch(e){hm('<span class="bad">'+esc(e.message)+'</span>')}if(btn)btn.disabled=false};
  // ---- public certificate list ----
  let P={q:'',page:0,rows:[],total:0};const LAY=new Map(),msg=h=>$('pmsg').innerHTML=h;
@@ -3437,5 +3445,24 @@ window.hPdf=async(id,btn)=>{const r=(await all('history')).find(x=>x.id===id);if
  if(btn)btn.disabled=true;
  try{const res=await eachPdfZip(tp,r.rows.length,async k=>{const v={...r.rows[k].v};return{v,png:await qrPng(qrText(cfgQ(),v))}},(k,it)=>pdfNameOf(it.v),'ICES_'+safe(String(r.excel||'batch').replace(/\.xlsx?$/i,''))+'_'+new Date(r.created).toISOString().slice(0,10),(n,m)=>toast(`Making PDFs ${n}/${m}…`,60000));toast(`ZIP ready: ${res.ok} PDF(s).`)}
  catch(e){toast('PDF failed: '+e.message,9000)}finally{if(btn)btn.disabled=false}};
+
+/* ---- Word ZIP from History: the Word files are rebuilt from the small saved text record and the template (nothing is stored as a file) ---- */
+window.wordZip=async(buf,valueList,qrPattern,baseName,progress)=>{const z=new JSZip(),used=new Set(),fails=[];let ok=0;
+ for(let k=0;k<valueList.length;k++){const v=valueList[k];
+  try{const cn=Object.entries(v).find(([x])=>canon(x)==='certificateno')?.[1]||'',nm=v.Name||'';
+   const dx=await mergeDocx(buf,v,await qrPng(qrText(qrPattern,v)),env,mopts());
+   let n=`${safe(cn)}_${safe(nm)}.docx`.replace(/^_/,'');while(used.has(n))n=n.replace(/\.docx$/i,'_dup.docx');used.add(n);z.file(n,dx);ok++}
+  catch(e){fails.push(String(e.message||e).replace(/\d{8,}/g,'[number hidden]'))}
+  if(progress)progress(k+1,valueList.length);if(k%3===2)await new Promise(r=>setTimeout(r,0))}
+ if(!ok)throw Error('No Word file could be made. '+(fails[0]||''));
+ await saveFile(baseName+'.zip',await z.generateAsync({type:'blob',compression:'DEFLATE'}));return{ok,fails}};
+window.hWord=async(id,btn)=>{const r=(await all('history')).find(x=>x.id===id);if(!r)return;
+ if(!r.rows||!r.rows.length)return toast('This older batch has no saved details, so its Word files cannot be rebuilt.',9000);
+ const tp=T.find(x=>x.id===r.templateId);if(!tp||!tp.data)return toast('The Word template of this batch is not saved on this computer. Open Saved Templates and press Refresh shared templates, or upload it again.',9000);
+ if(btn)btn.disabled=true;
+ try{const list=r.rows.map(x=>{const v={...x.v};if(x.u)Object.defineProperty(v,'__vurl',{value:x.u});return v});
+  const res=await wordZip(tp.data,list,cfgQ(),'ICES_'+safe(String(r.excel||'batch').replace(/\.xlsx?$/i,''))+'_Word_'+new Date(r.created).toISOString().slice(0,10),(n,m)=>toast(`Making Word files ${n}/${m}…`,60000));
+  toast(`ZIP ready: ${res.ok} Word file(s)${res.fails.length?'; '+res.fails.length+' skipped':''}.`,6000)}
+ catch(e){toast('Word ZIP failed: '+e.message,9000)}finally{if(btn)btn.disabled=false}};
 </script>
 </body></html>
