@@ -3038,6 +3038,14 @@ const ICESPDF = (() => {
   function paragraphs(doc, fn) { const ps = doc.getElementsByTagName('w:p'); for (let i = 0; i < ps.length; i++) fn(ps[i]); }
 
   function fields(doc) {
+    // Simple merge fields (<w:fldSimple w:instr=" MERGEFIELD Name ">) hold their «Name» text in a nested run: turn each into a marker too.
+    for (const fs of Array.from(doc.getElementsByTagName('w:fldSimple'))) {
+      const m = /MERGEFIELD\s+"?([^\s"\\]+)/i.exec(fs.getAttribute('w:instr') || ''); if (!m) continue;
+      let para = fs.parentNode; while (para && para.nodeName !== 'w:p') para = para.parentNode; if (!para) continue;
+      const model = fs.getElementsByTagName('w:r')[0] || doc.createElementNS(W, 'w:r');
+      const run = textRun(doc, model, marker(m[1], para, model)); whiten(doc, run);
+      fs.parentNode.insertBefore(run, fs); if (isQr(m[1])) qrGeom(para); fs.parentNode.removeChild(fs);
+    }
     paragraphs(doc, (p) => {
       let f = null;
       for (const n of Array.from(p.childNodes)) {
@@ -3123,7 +3131,8 @@ const ICESPDF = (() => {
     const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'text/xml');
     paragraphs(doc, (p) => {
       const instr = Array.from(p.getElementsByTagName('w:instrText')).map((i) => i.textContent).join(' ');
-      const found = [...instr.matchAll(/MERGEFIELD\s+"?([^\s"\\]+)/gi)].map((m) => m[1]);
+      const simpleI = Array.from(p.getElementsByTagName('w:fldSimple')).map((f) => f.getAttribute('w:instr') || '').join(' ');
+      const found = [...(instr + ' ' + simpleI).matchAll(/MERGEFIELD\s+"?([^\s"\\]+)/gi)].map((m) => m[1]);
       const txt = Array.from(p.getElementsByTagName('w:t')).map((t) => t.textContent).join('');
       [...txt.matchAll(PLAIN)].forEach((m) => found.push((m[1] || m[2]).trim()));
       if (!found.length) return;
