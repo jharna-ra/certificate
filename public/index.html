@@ -2667,7 +2667,7 @@ async function mergeDocx(buf, values, qrPng, env, opts = {}) {
 
 // Excel rows -> placeholder values + QR text. Pure functions, no DOM.
 const DEFAULT_QR_PATTERN =
-  'Cert:{CertificateNo}|Name:{Name}|Aadhar:{AadharNo}|DOB:{DOB}|Enroll:{EnrollmentNo}|Job:{JobRole}|Duration:{Duration}|Center:{TrainingCenter}|Dist:{District}|State:{State}|Partner:{AssessmentPartner}|Place:{IssuePlace}|Grade:{Grade}|Date:{IssueDate}';
+  'Cert:{CertificateNo}\nName:{Name}\nAadhar:{AadharNo}\nDOB:{DOB}\nEnroll:{EnrollmentNo}\nJob:{JobRole}\nDuration:{Duration}\nCenter:{TrainingCenter}\nDist:{District}\nState:{State}\nPartner:{AssessmentPartner}\nPlace:{IssuePlace}\nGrade:{Grade}\nDate:{IssueDate}';
 
 const ALIAS = { enrollment: 'enrollmentno', enrolment: 'enrollmentno', sonordaughterof: 'fathername', placeofissue: 'issueplace', dateofissue: 'issuedate',
   aadhar: 'aadharno', aadhaar: 'aadharno', aadhaarno: 'aadharno', certno: 'certificateno', certificatenumber: 'certificateno', dateofbirth: 'dob' };
@@ -2778,7 +2778,7 @@ $('trs').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const z=a
  await audit('template-restore',n+' template(s)');toast(n+' template(s) restored. Existing ones were not overwritten.');loadTpl()}catch(x){toast('Restore failed: '+x.message,7000)}e.target.value=''};
 // ---- generate ----
 const S={wb:null,rows:[],cols:[],ph:[],map:{},buf:null,out:new Map(),errs:new Map(),batch:null,fname:''};
-const ALL_QR='Cert:{CertificateNo}|Name:{Name}|Aadhar:{AadharNo}|Father:{FatherName}|DOB:{DOB}|Enroll:{EnrollmentNo}|Job:{JobRole}|Duration:{Duration}|Center:{TrainingCenter}|Dist:{District}|State:{State}|Partner:{AssessmentPartner}|Place:{IssuePlace}|Grade:{Grade}|Date:{IssueDate}';
+const ALL_QR='Cert:{CertificateNo}\nName:{Name}\nAadhar:{AadharNo}\nFather:{FatherName}\nDOB:{DOB}\nEnroll:{EnrollmentNo}\nJob:{JobRole}\nDuration:{Duration}\nCenter:{TrainingCenter}\nDist:{District}\nState:{State}\nPartner:{AssessmentPartner}\nPlace:{IssuePlace}\nGrade:{Grade}\nDate:{IssueDate}';
 const cfgQ=()=>ALL_QR,cfgD=()=>ls('dfmt')||'DD-MM-YYYY',cfgM=()=>ls('mask')==='1';
 async function onTpl(){const t=T.find(x=>x.id===$('tplSel').value);if(t){try{const f=await detectPlaceholders(t.data,env);if(f.length)t.phs=f}catch(e){}}S.buf=t?t.data:null;S.ph=t?t.phs.filter(p=>p.toLowerCase()!=='qrcode'):[];$('tplInfo').textContent=t?`${t.phs.length} placeholders detected${t.phs.some(p=>p.toLowerCase()==='qrcode')?', including QRCode':'. Warning: no «QRCode» placeholder found, so no QR will be inserted'}.`:'';
  if(t&&!t.marks)$('tplInfo').textContent+=' PDF layout: not set yet. Press “Generate PDF certificates (from your Word template)” and follow the 3 steps once.';buildMap()}
@@ -2889,8 +2889,8 @@ $('hpdf').onclick=async()=>{const b=$('hpdf'),st=$('hexportstat');if(!confirm('C
 // ---- settings ----
 $('qrp').value=cfgQ();$('dfmt').value=cfgD();$('mask').value=cfgM()?'1':'0';
 $('qsave').onclick=()=>{ls('qrp',$('qrp').value.trim()||DEFAULT_QR_PATTERN);toast('QR pattern saved.');showPrev&&S.rows.length&&showPrev()};$('qreset').onclick=()=>{$('qrp').value=DEFAULT_QR_PATTERN;ls('qrp',DEFAULT_QR_PATTERN)};
-$('qsz').value=mopts().qrIn;$('qdn').value=mopts().downIn;$('qsz').onchange=e=>ls('qsz',e.target.value);$('qdn').onchange=e=>ls('qdn',e.target.value);$('qecc').value=cfgE();$('qecc').onchange=e=>{ls('qecc',e.target.value);S.rows.length&&showPrev()};$('qcomp').onclick=()=>{const c='Cert:{CertificateNo}|Name:{Name}|DOB:{DOB}|Job:{JobRole}|Grade:{Grade}|Date:{IssueDate}';$('qrp').value=c;ls('qrp',c);S.rows.length&&showPrev();toast('Compact pattern saved.')};
-$('qlife').onclick=()=>{const c='Cert:{CertificateNo}|Name:{Name}|DOB:{DOB}|Job:{JobRole}|Grade:{Grade}|Date:{IssueDate}';ls('vron','0');ls('qrp',c);ls('qecc','M');$('qrp').value=c;$('qecc').value='M';$('vron').value='0';S.rows.length&&showPrev();toast('Lifetime QR is on: the details are inside the QR, so it scans forever with no website or database.',9000)};
+$('qsz').value=mopts().qrIn;$('qdn').value=mopts().downIn;$('qsz').onchange=e=>ls('qsz',e.target.value);$('qdn').onchange=e=>ls('qdn',e.target.value);$('qecc').value=cfgE();$('qecc').onchange=e=>{ls('qecc',e.target.value);S.rows.length&&showPrev()};$('qcomp').onclick=()=>{const c='Cert:{CertificateNo}\nName:{Name}\nDOB:{DOB}\nJob:{JobRole}\nGrade:{Grade}\nDate:{IssueDate}';$('qrp').value=c;ls('qrp',c);S.rows.length&&showPrev();toast('Compact pattern saved.')};
+$('qlife').onclick=()=>{const c='Cert:{CertificateNo}\nName:{Name}\nDOB:{DOB}\nJob:{JobRole}\nGrade:{Grade}\nDate:{IssueDate}';ls('vron','0');ls('qrp',c);ls('qecc','M');$('qrp').value=c;$('qecc').value='M';$('vron').value='0';S.rows.length&&showPrev();toast('Lifetime QR is on: the details are inside the QR, so it scans forever with no website or database.',9000)};
 $('dfmt').onchange=e=>{ls('dfmt',e.target.value);S.rows.length&&showPrev()};$('mask').onchange=e=>{ls('mask',e.target.value);S.rows.length&&showPrev()};
 (async()=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}await loadTpl();checkStorage()})();
 </script><script>
